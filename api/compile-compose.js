@@ -45,7 +45,6 @@ async function compileComposeCode(code) {
     const mocks = getComposeMocks();
 
     // 2. Wrap the user's code safely
-    // We put mocks at the top, and user code inside main() to allow local function definitions
     const wrappedCode = `
 ${mocks}
 
@@ -99,20 +98,28 @@ fun main() {
 function getComposeMocks() {
     return `
     // --- MOCK COMPOSE ENVIRONMENT ---
-    // This allows standard Kotlin compilers to accept Compose syntax
-    
     package com.example.mock
     
     // Annotations
     @Target(AnnotationTarget.FUNCTION, AnnotationTarget.TYPE)
     annotation class Composable
 
-    // Basic Types
+    // --- State Management & Delegation (Fixes 'by' and type mismatch) ---
+    class SnapshotState<T>(var value: T) {
+        operator fun getValue(thisRef: Any?, property: Any?): T = value
+        operator fun setValue(thisRef: Any?, property: Any?, newValue: T) { value = newValue }
+    }
+
+    fun <T> mutableStateOf(value: T): SnapshotState<T> = SnapshotState(value)
+    fun <T> remember(calc: () -> T): T = calc()
+
+    // --- Basic Types ---
     open class Modifier {
         companion object : Modifier()
         fun fillMaxSize() = this
         fun fillMaxWidth() = this
-        fun padding(all: Any) = this
+        fun height(d: Any) = this
+        fun padding(all: Any = 0, vertical: Any = 0, horizontal: Any = 0) = this
         fun align(alignment: Any) = this
         fun size(d: Any) = this
         fun background(c: Color) = this
@@ -128,6 +135,8 @@ function getComposeMocks() {
             val LightGray = Color()
         }
     }
+
+    class TextStyle(val fontSize: Any)
     
     object Alignment {
         val Center = "Center"
@@ -142,42 +151,63 @@ function getComposeMocks() {
         fun spacedBy(d: Any) = "SpacedBy"
     }
     
+    class CardDefaults {
+        companion object {
+            fun cardElevation(defaultElevation: Any) = "Elevation"
+        }
+    }
+    
     // Units
     val Int.dp: Int get() = this
     val Double.dp: Double get() = this
     val Int.sp: Int get() = this
 
-    // UI Components (Dummies)
-    fun Text(text: String, modifier: Modifier = Modifier, color: Color = Color.Black, style: Any? = null) {}
+    // --- UI Components ---
+    fun Text(text: String, modifier: Modifier = Modifier, color: Color? = null, style: Any? = null) {}
     
     fun Button(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {}
     fun ElevatedButton(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {}
     fun OutlinedButton(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {}
     fun TextButton(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {}
+    fun FloatingActionButton(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {}
     
     fun Column(modifier: Modifier = Modifier, verticalArrangement: Any? = null, horizontalAlignment: Any? = null, content: @Composable () -> Unit) {}
     fun Row(modifier: Modifier = Modifier, horizontalArrangement: Any? = null, verticalAlignment: Any? = null, content: @Composable () -> Unit) {}
     fun Box(modifier: Modifier = Modifier, contentAlignment: Any? = null, content: @Composable () -> Unit) {}
+    fun Surface(modifier: Modifier = Modifier, color: Any? = null, elevation: Any? = null, shape: Any? = null, content: @Composable () -> Unit) {}
+    fun Spacer(modifier: Modifier) {}
+    fun Divider(modifier: Modifier = Modifier, thickness: Any? = null) {}
     
-    fun Icon(imageVector: Any, contentDescription: String?, tint: Color = Color.Black) {}
+    // Cards
+    fun Card(modifier: Modifier = Modifier, elevation: Any? = null, content: @Composable () -> Unit) {}
+    fun ElevatedCard(modifier: Modifier = Modifier, elevation: Any? = null, content: @Composable () -> Unit) {}
+    fun OutlinedCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {}
+
+    // Inputs
+    fun TextField(value: String, onValueChange: (String) -> Unit, label: @Composable () -> Unit, placeholder: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier) {}
+    fun OutlinedTextField(value: String, onValueChange: (String) -> Unit, label: @Composable () -> Unit, leadingIcon: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier) {}
+    fun BasicTextField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier, textStyle: Any? = null) {}
+
+    // Icons
+    fun Icon(imageVector: Any, contentDescription: String?, tint: Any? = null) {}
     fun IconButton(onClick: () -> Unit, content: @Composable () -> Unit) {}
     
-    // Icons Mock
     object Icons {
         object Default {
             val Add = "Add"
             val Favorite = "Favorite"
+            val FavoriteBorder = "FavoriteBorder"
             val Menu = "Menu"
             val Search = "Search"
             val Home = "Home"
             val Person = "Person"
             val ArrowBack = "ArrowBack"
+            val MoreVert = "MoreVert"
+            val Email = "Email"
+            val Notifications = "Notifications"
+            val CalendarToday = "CalendarToday"
         }
     }
-    
-    // State
-    fun <T> remember(calc: () -> T): T = calc()
-    fun <T> mutableStateOf(value: T): Any = value
     
     // --- END MOCK ENVIRONMENT ---
     `;
